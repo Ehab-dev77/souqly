@@ -51,6 +51,7 @@ services:
       SOUQLY_JWT_SECRET: ${SOUQLY_JWT_SECRET:?Set SOUQLY_JWT_SECRET in .env, see .env.example}
       SOUQLY_STORAGE_ROOT: /app/data/images
       SOUQLY_CORS_ORIGINS: ${SOUQLY_CORS_ORIGINS:-http://localhost:4200}
+      SOUQLY_DEMO_DATA: ${SOUQLY_DEMO_DATA:-false}
     ports:
       - "8080:8080"
     volumes:

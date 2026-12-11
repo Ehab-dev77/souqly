@@ -5,3 +5,5 @@
 souqly:
   jwt:
     secret: dev-profile-signing-key-for-local-use-only-0001
+  demo:
+    enabled: true

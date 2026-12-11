@@ -62,6 +62,9 @@ souqly:
     thumbnail-max-edge: 400
   cors:
     allowed-origins: ${SOUQLY_CORS_ORIGINS:http://localhost:4200}
+  demo:
+    # Sample sellers and adverts for an empty install. Off unless asked for.
+    enabled: ${SOUQLY_DEMO_DATA:false}
   jobs:
     expiry-interval: PT10M
     view-flush-interval: PT1M

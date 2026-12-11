@@ -64,13 +64,24 @@ public class ImageStorageService {
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("EMPTY_FILE", "No image was uploaded");
         }
-        long maxBytes = properties.maxFileSize().toBytes();
-        if (file.getSize() > maxBytes) {
-            throw new BadRequestException("FILE_TOO_LARGE",
-                    "Images must be %d MB or smaller".formatted(maxBytes / (1024 * 1024)));
-        }
+        // Checked on the declared size first, so an oversized upload is refused before it is
+        // read into memory.
+        requireWithinSizeLimit(file.getSize());
+        return store(readAll(file));
+    }
 
-        byte[] bytes = readAll(file);
+    /**
+     * Validates, stores and thumbnails an image already in memory. The same checks as an upload:
+     * the bytes, not the caller, decide whether this is an image.
+     *
+     * @throws BadRequestException when the bytes are empty, too large, or not an image
+     */
+    public StoredImage store(byte[] bytes) {
+        if (bytes == null || bytes.length == 0) {
+            throw new BadRequestException("EMPTY_FILE", "No image was uploaded");
+        }
+        requireWithinSizeLimit(bytes.length);
+
         ImageFormat format = detectFormat(bytes);
 
         BufferedImage image = decode(bytes);
@@ -98,11 +109,19 @@ public class ImageStorageService {
             Path thumbTarget = resolveInsideRoot(thumbKey);
             ImageIO.write(thumbnail, thumbFormat, thumbTarget.toFile());
 
-            return new StoredImage(storageKey, thumbKey, format.contentType(), file.getSize(),
+            return new StoredImage(storageKey, thumbKey, format.contentType(), bytes.length,
                     image.getWidth(), image.getHeight());
 
         } catch (IOException e) {
             throw new IllegalStateException("Could not store the uploaded image", e);
+        }
+    }
+
+    private void requireWithinSizeLimit(long sizeBytes) {
+        long maxBytes = properties.maxFileSize().toBytes();
+        if (sizeBytes > maxBytes) {
+            throw new BadRequestException("FILE_TOO_LARGE",
+                    "Images must be %d MB or smaller".formatted(maxBytes / (1024 * 1024)));
         }
     }
 
