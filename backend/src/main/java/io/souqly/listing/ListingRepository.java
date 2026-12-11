@@ -60,6 +60,22 @@ public interface ListingRepository
             nativeQuery = true)
     int addViews(@Param("id") Long id, @Param("delta") long delta);
 
+    /**
+     * Moves the favourite counter by {@code delta} inside the database, never below zero.
+     *
+     * <p>For the same reason as {@link #addViews}: loading the advert, changing the field and
+     * saving it bumps {@code version}, so two people saving the same advert at once had one of
+     * them rejected as a concurrent edit. A save is not an edit, so this leaves {@code version}
+     * and {@code updated_at} alone.
+     */
+    @Modifying
+    @Query(value = """
+            UPDATE listings
+               SET favorite_count = GREATEST(0, favorite_count + :delta)
+             WHERE id = :id
+            """, nativeQuery = true)
+    int adjustFavoriteCount(@Param("id") Long id, @Param("delta") int delta);
+
     @Query("SELECT l.id FROM Listing l WHERE l.reference = :reference")
     Optional<Long> findIdByReference(@Param("reference") String reference);
 

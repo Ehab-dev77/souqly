@@ -9,7 +9,6 @@ import io.souqly.shared.error.NotFoundException;
 import io.souqly.shared.web.PageResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -45,9 +44,9 @@ public class FavoriteService implements FavoriteLookup {
      * Saves a listing for later.
      *
      * <p>Idempotent on purpose: tapping the heart twice, or two tabs doing it at once, must not
-     * produce two rows or a counter that drifts. The composite primary key enforces that at the
-     * database level, and the resulting violation is caught here and treated as success — the
-     * user's intent ("this is saved") already holds.
+     * produce two rows or a counter that drifts. The insert lets the primary key settle a race,
+     * and the counter moves only when this call is the one that inserted the row. Both are
+     * single statements, so neither the counter nor the advert's version is read-modify-write.
      */
     @Transactional
     public void add(Long userId, String reference) {
@@ -61,16 +60,9 @@ public class FavoriteService implements FavoriteLookup {
             throw new ConflictException("OWN_LISTING", "You cannot save your own listing");
         }
 
-        FavoriteId id = new FavoriteId(userId, listing.getId());
-        if (favorites.existsById(id)) {
-            return;
-        }
-
-        try {
-            favorites.save(new Favorite(userId, listing.getId()));
-            listing.adjustFavoriteCount(1);
-        } catch (DataIntegrityViolationException e) {
-            // Another request inserted the same row between the check and the save.
+        if (favorites.insertIfAbsent(userId, listing.getId()) == 1) {
+            listings.adjustFavoriteCount(listing.getId(), 1);
+        } else {
             log.debug("Favourite already existed for user {} listing {}", userId, listing.getId());
         }
     }
@@ -78,11 +70,9 @@ public class FavoriteService implements FavoriteLookup {
     @Transactional
     public void remove(Long userId, String reference) {
         Listing listing = requireListing(reference);
-        FavoriteId id = new FavoriteId(userId, listing.getId());
 
-        if (favorites.existsById(id)) {
-            favorites.deleteById(id);
-            listing.adjustFavoriteCount(-1);
+        if (favorites.deletePair(userId, listing.getId()) == 1) {
+            listings.adjustFavoriteCount(listing.getId(), -1);
         }
     }
 
