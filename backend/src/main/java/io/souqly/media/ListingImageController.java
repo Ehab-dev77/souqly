@@ -13,6 +13,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -46,9 +48,17 @@ public class ListingImageController {
                                                 @RequestParam("file") MultipartFile file) {
 
         Listing listing = listingService.requireManageable(reference, user);
+        listing.ensureRoomForAnotherImage();
 
         // Stored before the entity is touched, so a rejected file never leaves a half-written row.
         StoredImage stored = storage.store(file);
+
+        // The files are on disk now, but the row is not committed yet. If anything from here on
+        // fails — the entity rejects the image, or a concurrent upload wins the version check at
+        // commit — the transaction rolls back and the files would be left with nothing pointing
+        // at them.
+        afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK,
+                () -> storage.delete(stored.storageKey(), stored.thumbKey()));
 
         listing.addImage(stored.storageKey(), stored.thumbKey(), stored.contentType(),
                 stored.sizeBytes(), stored.width(), stored.height());
@@ -69,9 +79,24 @@ public class ListingImageController {
         ListingImage removed = listing.removeImage(imageId);
         listings.save(listing);
 
-        // The row is gone either way; a file left behind is wasted disk, not a broken listing.
-        storage.delete(removed.getStorageKey(), removed.getThumbKey());
+        // Only once the row is really gone. Deleting the files first and then failing to commit
+        // would leave a listing pointing at images that no longer exist; deleting them after a
+        // commit can at worst leave wasted disk, never a broken listing.
+        afterCompletion(TransactionSynchronization.STATUS_COMMITTED,
+                () -> storage.delete(removed.getStorageKey(), removed.getThumbKey()));
 
         return ListingDetail.from(listing, false, user.id());
+    }
+
+    /** Runs {@code action} once the current transaction finishes with the given outcome. */
+    private static void afterCompletion(int outcome, Runnable action) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == outcome) {
+                    action.run();
+                }
+            }
+        });
     }
 }

@@ -141,6 +141,33 @@ class ImageStorageServiceTest {
     }
 
     @Test
+    @DisplayName("a WebP upload is refused as unsupported, not reported as corrupt")
+    void rejectsWebpClearly(@TempDir Path root) throws Exception {
+        assertThatThrownBy(() -> service(root).store(new MockMultipartFile(
+                "file", "photo.webp", "image/webp", ImageFixtures.webpSignatureBytes())))
+                .isInstanceOfSatisfying(BadRequestException.class, e -> {
+                    assertThat(e.getCode()).isEqualTo("UNSUPPORTED_IMAGE");
+                    assertThat(e.getMessage()).contains("WebP");
+                });
+    }
+
+    @Test
+    @DisplayName("a GIF's thumbnail is a JPEG and its key says so")
+    void gifThumbnailIsJpeg(@TempDir Path root) throws Exception {
+        ImageStorageService service = service(root);
+
+        StoredImage stored = service.store(new MockMultipartFile(
+                "file", "anim.gif", "image/gif", ImageFixtures.gifBytes(300, 200)));
+
+        assertThat(stored.contentType()).isEqualTo("image/gif");
+        assertThat(stored.storageKey()).endsWith(".gif");
+        assertThat(stored.thumbKey()).endsWith("_thumb.jpg");
+
+        byte[] thumb = Files.readAllBytes(service.locate(stored.thumbKey()).orElseThrow());
+        assertThat(ImageFormat.detect(thumb)).as("the thumbnail's bytes").contains(ImageFormat.JPEG);
+    }
+
+    @Test
     @DisplayName("a PNG with transparency is accepted and flattened for its thumbnail")
     void acceptsTransparentPng(@TempDir Path root) throws Exception {
         ImageStorageService service = service(root);

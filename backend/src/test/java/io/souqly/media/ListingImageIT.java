@@ -1,13 +1,18 @@
 package io.souqly.media;
 
+import io.souqly.listing.Listing;
 import io.souqly.support.ImageFixtures;
 import io.souqly.support.IntegrationTest;
 import io.souqly.support.ListingFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -39,6 +44,59 @@ class ListingImageIT extends IntegrationTest {
 
         reference = objectMapper.readTree(created.getResponse().getContentAsString())
                 .get("reference").asText();
+    }
+
+    @Autowired
+    private StorageProperties storageProperties;
+
+    @Test
+    @DisplayName("a photo beyond the limit is refused without leaving files on disk")
+    void ninthPhotoLeavesNoFiles() throws Exception {
+        for (int i = 0; i < Listing.MAX_IMAGES; i++) {
+            mockMvc.perform(multipart("/api/listings/" + reference + "/images")
+                            .file(ImageFixtures.jpeg("car-" + i + ".jpg"))
+                            .header("Authorization", bearer(sellerToken)))
+                    .andExpect(status().isCreated());
+        }
+        long filesBefore = storedFileCount();
+
+        mockMvc.perform(multipart("/api/listings/" + reference + "/images")
+                        .file(ImageFixtures.jpeg("one-too-many.jpg"))
+                        .header("Authorization", bearer(sellerToken)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("TOO_MANY_IMAGES"));
+
+        assertThat(storedFileCount()).as("files in storage after the refused upload")
+                .isEqualTo(filesBefore);
+    }
+
+    @Test
+    @DisplayName("deleting a photo removes its files once the change is committed")
+    void deletedPhotoFilesAreRemoved() throws Exception {
+        MvcResult uploaded = mockMvc.perform(multipart("/api/listings/" + reference + "/images")
+                        .file(ImageFixtures.jpeg("car.jpg"))
+                        .header("Authorization", bearer(sellerToken)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        var image = objectMapper.readTree(uploaded.getResponse().getContentAsString())
+                .get("images").get(0);
+        String url = image.get("url").asText();
+
+        mockMvc.perform(delete("/api/listings/" + reference + "/images/" + image.get("id").asLong())
+                        .header("Authorization", bearer(sellerToken)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get(url)).andExpect(status().isNotFound());
+    }
+
+    private long storedFileCount() throws Exception {
+        Path root = storageProperties.root().toAbsolutePath().normalize();
+        if (!Files.exists(root)) {
+            return 0;
+        }
+        try (var files = Files.walk(root)) {
+            return files.filter(Files::isRegularFile).count();
+        }
     }
 
     @Test

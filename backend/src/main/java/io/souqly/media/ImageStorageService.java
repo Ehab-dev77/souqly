@@ -82,7 +82,10 @@ public class ImageStorageService {
         String folder = "%d/%02d/%02d".formatted(today.getYear(), today.getMonthValue(),
                 today.getDayOfMonth());
         String storageKey = "%s/%s.%s".formatted(folder, name, format.extension());
-        String thumbKey = "%s/%s_thumb.%s".formatted(folder, name, format.extension());
+        // Thumbnails are flattened to RGB and written as PNG or JPEG, never GIF, so the key's
+        // extension must name what is actually written: it decides the served content type.
+        String thumbFormat = format == ImageFormat.PNG ? "png" : "jpg";
+        String thumbKey = "%s/%s_thumb.%s".formatted(folder, name, thumbFormat);
 
         try {
             Path target = resolveInsideRoot(storageKey);
@@ -93,8 +96,7 @@ public class ImageStorageService {
 
             BufferedImage thumbnail = scaleToFit(image, properties.thumbnailMaxEdge());
             Path thumbTarget = resolveInsideRoot(thumbKey);
-            ImageIO.write(thumbnail, format.extension().equals("png") ? "png" : "jpg",
-                    thumbTarget.toFile());
+            ImageIO.write(thumbnail, thumbFormat, thumbTarget.toFile());
 
             return new StoredImage(storageKey, thumbKey, format.contentType(), file.getSize(),
                     image.getWidth(), image.getHeight());
@@ -151,11 +153,14 @@ public class ImageStorageService {
         System.arraycopy(bytes, 0, head, 0, head.length);
 
         if (ImageFormat.isWebp(head)) {
-            // Accepted as a format, but re-encoded as JPEG because ImageIO cannot write WebP.
-            return ImageFormat.JPEG;
+            // The JDK's ImageIO has no WebP reader, so a WebP upload could never be decoded or
+            // thumbnailed. Saying so is better than reporting a perfectly good file as corrupt.
+            // Supporting it means adding a reader plugin such as TwelveMonkeys imageio-webp.
+            throw new BadRequestException("UNSUPPORTED_IMAGE",
+                    "WebP images are not supported yet. Please upload a JPEG, PNG or GIF");
         }
         return ImageFormat.detect(head).orElseThrow(() -> new BadRequestException(
-                "UNSUPPORTED_IMAGE", "Only JPEG, PNG, GIF and WebP images are accepted"));
+                "UNSUPPORTED_IMAGE", "Only JPEG, PNG and GIF images are accepted"));
     }
 
     /**

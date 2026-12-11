@@ -67,6 +67,24 @@ public final class ImageFixtures {
         }
     }
 
+    public static byte[] gifBytes(int width, int height) {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_BYTE_INDEXED);
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            ImageIO.write(image, "gif", out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** The RIFF/WEBP signature of a WebP file. The JDK cannot decode one, real or not. */
+    public static byte[] webpSignatureBytes() {
+        byte[] bytes = new byte[32];
+        System.arraycopy("RIFF".getBytes(java.nio.charset.StandardCharsets.US_ASCII), 0, bytes, 0, 4);
+        System.arraycopy("WEBPVP8 ".getBytes(java.nio.charset.StandardCharsets.US_ASCII), 0, bytes, 8, 8);
+        return bytes;
+    }
+
     public static byte[] pngBytes(int width, int height) {
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {

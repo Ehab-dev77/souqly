@@ -118,7 +118,7 @@
         <label class="upload">
           <input
             type="file"
-            accept="image/jpeg,image/png,image/gif,image/webp"
+            accept="image/jpeg,image/png,image/gif"
             (change)="onFileSelected($event)"
             [disabled]="uploading() || current.images.length >= 8"
           />

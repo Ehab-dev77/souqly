@@ -215,16 +215,26 @@ public class Listing {
      */
     public ListingImage addImage(String storageKey, String thumbKey, String contentType,
                                  long sizeBytes, int width, int height) {
-        if (images.size() >= MAX_IMAGES) {
-            throw new ConflictException("TOO_MANY_IMAGES",
-                    "A listing may hold at most " + MAX_IMAGES + " images");
-        }
+        ensureRoomForAnotherImage();
         int position = images.stream().mapToInt(ListingImage::getPosition).max().orElse(-1) + 1;
         ListingImage image = new ListingImage(this, storageKey, thumbKey, contentType,
                 sizeBytes, width, height, position);
         images.add(image);
         touch();
         return image;
+    }
+
+    /**
+     * Checked before an upload is written to disk as well as when the image is attached, so a
+     * listing that is already full refuses the file without storing it first.
+     *
+     * @throws ConflictException when the advert already holds {@link #MAX_IMAGES}
+     */
+    public void ensureRoomForAnotherImage() {
+        if (images.size() >= MAX_IMAGES) {
+            throw new ConflictException("TOO_MANY_IMAGES",
+                    "A listing may hold at most " + MAX_IMAGES + " images");
+        }
     }
 
     /** @return the removed image, so its files can be deleted from storage. */
