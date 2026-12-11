@@ -20,6 +20,7 @@ public class JwtService {
 
     private static final String CLAIM_ROLE = "role";
     private static final String CLAIM_NAME = "name";
+    private static final String CLAIM_EMAIL = "email";
 
     private final SecretKey key;
     private final Duration ttl;
@@ -38,8 +39,10 @@ public class JwtService {
         Instant now = Instant.now();
         return Jwts.builder()
                 .subject(String.valueOf(userId))
-                .claims(Map.of(CLAIM_ROLE, role, CLAIM_NAME, displayName))
-                .audience().add(email).and()
+                // The email is a claim of its own. It used to ride in "aud", which names who the
+                // token is meant for (this API), not who it is about; a library or gateway that
+                // checks the audience would reject every token.
+                .claims(Map.of(CLAIM_ROLE, role, CLAIM_NAME, displayName, CLAIM_EMAIL, email))
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(ttl)))
                 .signWith(key)
@@ -57,9 +60,12 @@ public class JwtService {
                     .parseSignedClaims(token)
                     .getPayload();
 
-            String email = claims.getAudience() == null || claims.getAudience().isEmpty()
-                    ? null
-                    : claims.getAudience().iterator().next();
+            String email = claims.get(CLAIM_EMAIL, String.class);
+            if (email == null && claims.getAudience() != null && !claims.getAudience().isEmpty()) {
+                // A token issued before the email had its own claim. Tokens live two hours, so
+                // this fallback can be deleted once a release has been out that long.
+                email = claims.getAudience().iterator().next();
+            }
 
             return new AuthenticatedUser(
                     Long.valueOf(claims.getSubject()),

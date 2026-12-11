@@ -1,5 +1,11 @@
 server:
   port: 8080
+  # Behind nginx every request arrives from the proxy's address, so the sign-in limit per address
+  # would throttle everyone together. With this Tomcat takes the client's address from
+  # X-Forwarded-For, which nginx sets, but only when the request comes from an internal
+  # address (127/8, 10/8, 172.16/12, 192.168/16, as on the Docker network). A client calling the
+  # API directly cannot pick its own address by sending the header.
+  forward-headers-strategy: native
   error:
     include-message: never
     include-stacktrace: never

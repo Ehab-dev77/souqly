@@ -29,9 +29,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
 
     private final JwtService jwtService;
+    private final AccountStatus accountStatus;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(JwtService jwtService, AccountStatus accountStatus) {
         this.jwtService = jwtService;
+        this.accountStatus = accountStatus;
     }
 
     @Override
@@ -43,6 +45,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (token != null && SecurityContextHolder.getContext().getAuthentication() == null) {
             try {
                 AuthenticatedUser user = jwtService.verify(token);
+                if (!accountStatus.isActive(user.id())) {
+                    // A valid signature on a disabled account. Treated like any other unusable
+                    // token: the request goes on anonymously, so a protected endpoint answers 401
+                    // and the app signs the user out.
+                    throw new InvalidTokenException("Account " + user.id() + " is not active", null);
+                }
                 var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + user.role()));
                 SecurityContextHolder.getContext().setAuthentication(
                         new UsernamePasswordAuthenticationToken(user, null, authorities));

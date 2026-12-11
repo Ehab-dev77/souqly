@@ -1,14 +1,21 @@
 package io.souqly.support;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.souqly.auth.LoginThrottle;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.ScanOptions;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+
+import java.util.HashSet;
+import java.util.Set;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -28,9 +35,29 @@ public abstract class IntegrationTest {
     @Autowired
     private DatabaseCleaner databaseCleaner;
 
+    @Autowired
+    private StringRedisTemplate redis;
+
     @BeforeEach
     void resetDatabase() {
         databaseCleaner.clean();
+        clearLoginThrottle();
+    }
+
+    /**
+     * Every MockMvc request comes from 127.0.0.1 and the tests reuse the same addresses, so
+     * failed sign-ins from earlier tests would otherwise add up to a lockout in a later one.
+     */
+    private void clearLoginThrottle() {
+        Set<String> keys = new HashSet<>();
+        ScanOptions options = ScanOptions.scanOptions()
+                .match(LoginThrottle.KEY_PREFIX + "*").build();
+        try (Cursor<String> cursor = redis.scan(options)) {
+            cursor.forEachRemaining(keys::add);
+        }
+        if (!keys.isEmpty()) {
+            redis.delete(keys);
+        }
     }
 
     /** Registers an account and returns its bearer token. */

@@ -3,9 +3,13 @@ package io.souqly.auth;
 import io.souqly.support.IntegrationTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -13,6 +17,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class AuthControllerIT extends IntegrationTest {
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     @DisplayName("registering returns a token and never echoes the password back")
@@ -71,6 +78,58 @@ class AuthControllerIT extends IntegrationTest {
         assertThat(objectMapper.readTree(wrongPassword).get("message").asText())
                 .as("a different message would let an attacker enumerate accounts")
                 .isEqualTo(objectMapper.readTree(unknownEmail).get("message").asText());
+    }
+
+    @Test
+    @DisplayName("after too many wrong passwords, even the right one is refused for a while")
+    void repeatedFailuresLockTheAccount() throws Exception {
+        registerAndGetToken("target@example.com", "Target");
+
+        for (int i = 0; i < LoginThrottle.MAX_FAILURES_PER_ACCOUNT; i++) {
+            mockMvc.perform(login("target@example.com", "Guess" + i + "xyz"))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        mockMvc.perform(login("target@example.com", "SecurePass123"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"))
+                .andExpect(jsonPath("$.error").value("TOO_MANY_LOGIN_ATTEMPTS"));
+    }
+
+    @Test
+    @DisplayName("signing in successfully clears the failures, so a few typos never add up")
+    void successResetsTheCount() throws Exception {
+        registerAndGetToken("typist@example.com", "Typist");
+
+        for (int round = 0; round < 3; round++) {
+            for (int i = 0; i < LoginThrottle.MAX_FAILURES_PER_ACCOUNT - 1; i++) {
+                mockMvc.perform(login("typist@example.com", "Typo" + i + "xyz"))
+                        .andExpect(status().isUnauthorized());
+            }
+            mockMvc.perform(login("typist@example.com", "SecurePass123"))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    @DisplayName("disabling an account stops its existing token at once")
+    void disabledAccountTokenStopsWorking() throws Exception {
+        String token = registerAndGetToken("leaving@example.com", "Leaving");
+        mockMvc.perform(get("/api/auth/me").header("Authorization", bearer(token)))
+                .andExpect(status().isOk());
+
+        jdbc.update("UPDATE users SET enabled = FALSE WHERE email = ?", "leaving@example.com");
+
+        mockMvc.perform(get("/api/auth/me").header("Authorization", bearer(token)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private MockHttpServletRequestBuilder login(String email, String password) {
+        return post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"email":"%s","password":"%s"}
+                        """.formatted(email, password));
     }
 
     @Test

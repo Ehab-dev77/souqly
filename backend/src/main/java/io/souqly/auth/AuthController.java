@@ -7,6 +7,7 @@ import io.souqly.auth.dto.UpdateProfileRequest;
 import io.souqly.shared.security.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -37,8 +38,11 @@ public class AuthController {
 
     @Operation(summary = "Exchange credentials for an access token")
     @PostMapping("/login")
-    public AuthResponse login(@Valid @RequestBody LoginRequest request) {
-        return authService.login(request);
+    public AuthResponse login(@Valid @RequestBody LoginRequest request,
+                              HttpServletRequest httpRequest) {
+        // Behind nginx this is the client's address, not the proxy's: see
+        // server.forward-headers-strategy in application.yml.
+        return authService.login(request, httpRequest.getRemoteAddr());
     }
 
     @Operation(summary = "The signed-in account")
