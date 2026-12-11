@@ -1,4 +1,4 @@
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /build
 
 # POM first so the dependency layer is cached and only re-resolves when it changes.
@@ -9,7 +9,7 @@ COPY src src
 # Tests need PostgreSQL and Redis, which are not available during an image build; CI runs them.
 RUN mvn -B -DskipTests package
 
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 
 RUN addgroup -S souqly && adduser -S souqly -G souqly \

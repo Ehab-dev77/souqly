@@ -76,7 +76,7 @@ this would be cut into services if it ever needed to be.
 
 ## Tech stack
 
-**Backend** — Java 21, Spring Boot 3.4, Spring Security, Spring Data JPA, Flyway, JJWT
+**Backend** — Java 25, Spring Boot 3.5, Spring Security, Spring Data JPA, Flyway, JJWT
 **Frontend** — Angular 20 (standalone components, signals, lazy-loaded routes), TypeScript
 **Data** — PostgreSQL 16 (`tsvector`, GIN, generated columns, partial indexes), Redis 7
 **Testing** — JUnit 5, AssertJ, MockMvc, JaCoCo, against a real PostgreSQL
@@ -101,7 +101,7 @@ docker compose up --build
 
 ### Without Docker
 
-Needs Java 21, Node 22, and PostgreSQL and Redis on their default ports.
+Needs Java 25, Node 22, and PostgreSQL and Redis on their default ports.
 
 ```bash
 createdb souqly && createdb souqly_test
