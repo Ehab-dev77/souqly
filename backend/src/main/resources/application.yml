@@ -1,0 +1,66 @@
+server:
+  port: 8080
+  error:
+    include-message: never
+    include-stacktrace: never
+
+spring:
+  application:
+    name: souqly-api
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/souqly}
+    username: ${DB_USER:souqly}
+    password: ${DB_PASSWORD:souqly}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    hibernate:
+      # Flyway owns the schema; Hibernate only checks the mapping still matches it, so a
+      # drifted entity fails at start-up instead of corrupting data.
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 25
+          time_zone: UTC
+        order_inserts: true
+  flyway:
+    enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 1s
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+souqly:
+  jwt:
+    secret: ${SOUQLY_JWT_SECRET:local-development-secret-change-me-32bytes}
+    access-token-ttl: PT2H
+  storage:
+    root: ${SOUQLY_STORAGE_ROOT:./data/images}
+    max-file-size: 5MB
+    thumbnail-max-edge: 400
+  cors:
+    allowed-origins: ${SOUQLY_CORS_ORIGINS:http://localhost:4200}
+  jobs:
+    expiry-interval: PT10M
+    view-flush-interval: PT1M
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    io.souqly: INFO

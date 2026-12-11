@@ -1,0 +1,32 @@
+# Maven
+backend/target/
+
+# Node / Angular
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+
+# Uploaded images and local data
+data/
+backend/data/
+
+# Secrets and local overrides — never commit these
+.env
+*-local.yml
+application-local.yml
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
