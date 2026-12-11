@@ -13,6 +13,10 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+    properties:
+      hibernate:
+        # Lets a test count the statements a request issues, to catch an N+1 coming back.
+        generate_statistics: true
   flyway:
     enabled: true
     # Each run starts from an empty schema, so a test can never pass because of a row another
@@ -42,3 +46,4 @@ logging:
   level:
     org.hibernate.SQL: WARN
     org.flywaydb: WARN
+    org.hibernate.engine.internal.StatisticalLoggingSessionEventListener: WARN

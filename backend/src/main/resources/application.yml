@@ -25,6 +25,12 @@ spring:
           batch_size: 25
           time_zone: UTC
         order_inserts: true
+        # Lazy associations on a page of results are loaded in one IN (...) query per
+        # association rather than one query per row. Without it a search page of fifty adverts
+        # issues a hundred extra selects for their categories and thumbnails. An entity graph
+        # cannot do this job for the images: fetching a collection in the paged query makes
+        # Hibernate read every matching row and paginate in memory.
+        default_batch_fetch_size: 50
   flyway:
     enabled: true
   data:

@@ -1,6 +1,10 @@
 package io.souqly.listing;
 
 import io.souqly.support.IntegrationTest;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
+import org.springframework.beans.factory.annotation.Autowired;
 import io.souqly.support.ListingFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -8,6 +12,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -36,6 +43,29 @@ class ListingSearchIT extends IntegrationTest {
         publish(ListingFixtures.laptop("Dell Latitude laptop",
                 "Business laptop with sixteen gigabytes of memory and a fast solid state drive.",
                 "32000"));
+    }
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
+
+    @Test
+    @DisplayName("a results page loads in a fixed number of statements, not one per row")
+    void searchDoesNotQueryPerRow() throws Exception {
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+
+        mockMvc.perform(get("/api/listings"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(4))
+                // Each card reads its category and its first image: both are lazy associations.
+                .andExpect(jsonPath("$.items[*].categorySlug", everyItem(notNullValue())))
+                .andExpect(jsonPath("$.items[*].thumbnailUrl", everyItem(notNullValue())));
+
+        // The page itself, one batch for the categories and one for the images. Loading them
+        // row by row would be 1 + 3 + 4 here, and 1 + 2 × 50 on a full page.
+        assertThat(statistics.getPrepareStatementCount())
+                .as("statements issued by one search request")
+                .isLessThanOrEqualTo(3);
     }
 
     @Test
