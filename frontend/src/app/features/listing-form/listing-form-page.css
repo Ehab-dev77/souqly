@@ -1,0 +1,61 @@
+.page { max-width: 680px; margin: 0 auto; padding: 1.75rem 0 3rem; }
+header {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 1rem; margin-bottom: 1.25rem;
+}
+header h1 { margin: 0; font-size: 1.35rem; font-weight: 600; }
+.back { font-size: .88rem; color: var(--accent-strong); text-decoration: none; }
+
+.form { display: grid; gap: 1rem; }
+.form label { display: grid; gap: .3rem; font-size: .85rem; color: var(--muted); }
+.form label.inline {
+  display: flex; align-items: center; gap: .5rem; font-size: .9rem; color: var(--text);
+}
+.form input, .form select, .form textarea {
+  font: inherit; font-size: .95rem; padding: .6rem .7rem;
+  border: 1px solid var(--line); border-radius: 9px;
+  background: var(--surface); color: var(--text); width: 100%;
+}
+.form label.inline input { width: auto; }
+.form textarea { resize: vertical; line-height: 1.6; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+@media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+.optional { font-weight: 400; opacity: .7; }
+.err { color: #a33; font-size: .8rem; }
+
+.primary {
+  font: inherit; font-size: .95rem; font-weight: 500;
+  padding: .7rem 1.3rem; border: 0; border-radius: 10px;
+  background: var(--accent); color: #fff; cursor: pointer; justify-self: start;
+}
+.primary:disabled { opacity: .6; cursor: default; }
+
+.photos {
+  margin-top: 2rem; padding-top: 1.5rem;
+  border-top: 1px solid var(--line); display: grid; gap: .8rem;
+}
+.photos h2 { margin: 0; font-size: 1rem; font-weight: 600; }
+.hint { margin: 0; font-size: .85rem; color: var(--muted); }
+.thumbs { display: flex; flex-wrap: wrap; gap: .6rem; }
+.thumbs figure { margin: 0; display: grid; gap: .3rem; justify-items: center; }
+.thumbs img {
+  width: 110px; height: 84px; object-fit: cover;
+  border-radius: 8px; border: 1px solid var(--line);
+}
+.thumbs button {
+  font: inherit; font-size: .75rem; padding: .2rem .5rem;
+  border: 1px solid var(--line); border-radius: 6px;
+  background: var(--surface); color: #a33; cursor: pointer;
+}
+.upload {
+  display: inline-flex; align-items: center; gap: .6rem;
+  border: 1px dashed var(--line); border-radius: 10px;
+  padding: .8rem 1rem; cursor: pointer; justify-self: start;
+  font-size: .9rem; color: var(--muted);
+}
+.publish {
+  font: inherit; font-size: .95rem; font-weight: 500;
+  padding: .7rem 1.3rem; border: 0; border-radius: 10px;
+  background: var(--accent-strong); color: #fff; cursor: pointer; justify-self: start;
+}
+.publish:disabled { opacity: .5; cursor: default; }

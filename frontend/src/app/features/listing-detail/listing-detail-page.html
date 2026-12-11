@@ -1,0 +1,116 @@
+@if (loading()) {
+  <p class="loading">Loading…</p>
+} @else if (!listing()) {
+  <div class="missing">
+    <h1>Listing not found</h1>
+    <p>It may have been sold or withdrawn.</p>
+    <a routerLink="/">Back to search</a>
+  </div>
+} @else {
+  <article class="detail">
+    <app-alert [message]="error()" />
+    <app-alert [message]="notice()" kind="success" />
+
+    <div class="gallery">
+      @if (listing()!.images.length > 0) {
+        <img
+          class="main"
+          [src]="listing()!.images[activeImage()].url"
+          [alt]="listing()!.title"
+        />
+        @if (listing()!.images.length > 1) {
+          <div class="strip">
+            @for (image of listing()!.images; track image.id; let i = $index) {
+              <button
+                type="button"
+                class="thumb"
+                [class.active]="i === activeImage()"
+                (click)="selectImage(i)"
+                [attr.aria-label]="'Show photo ' + (i + 1)"
+              >
+                <img [src]="image.thumbnailUrl" [alt]="''" />
+              </button>
+            }
+          </div>
+        }
+      } @else {
+        <div class="main placeholder">No photos</div>
+      }
+    </div>
+
+    <div class="info">
+      <p class="price">
+        {{ listing()!.price | currency: listing()!.currency : 'symbol-narrow' : '1.0-0' }}
+        @if (listing()!.negotiable) {
+          <span class="tag">negotiable</span>
+        }
+      </p>
+
+      <h1>{{ listing()!.title }}</h1>
+
+      <p class="meta">
+        {{ conditionLabels[listing()!.condition] }} ·
+        {{ listing()!.area ? listing()!.area + ', ' : '' }}{{ governorateLabel(listing()!.governorate) }}
+      </p>
+
+      @if (listing()!.status !== 'ACTIVE') {
+        <p class="status">This listing is {{ listing()!.status.toLowerCase() }}.</p>
+      }
+
+      <div class="actions">
+        <button type="button" class="fav" (click)="toggleFavorite()">
+          {{ listing()!.favoritedByMe ? 'Saved' : 'Save' }}
+          <span class="n">{{ listing()!.favoriteCount }}</span>
+        </button>
+
+        @if (listing()!.seller.phone) {
+          @if (phoneRevealed()) {
+            <a class="phone" [href]="'tel:' + listing()!.seller.phone">
+              {{ listing()!.seller.phone }}
+            </a>
+          } @else {
+            <button type="button" class="phone" (click)="revealPhone()">
+              Show phone number
+            </button>
+          }
+        }
+      </div>
+
+      <section class="seller">
+        <h2>Seller</h2>
+        <p>{{ listing()!.seller.displayName }}</p>
+        <p class="muted">Member since {{ listing()!.seller.memberSince | date: 'MMMM y' }}</p>
+      </section>
+
+      <section class="description">
+        <h2>Description</h2>
+        <p>{{ listing()!.description }}</p>
+      </section>
+
+      <p class="stats">
+        {{ listing()!.viewCount }} view{{ listing()!.viewCount === 1 ? '' : 's' }}
+        @if (listing()!.publishedAt) {
+          · posted {{ listing()!.publishedAt | date: 'd MMM y' }}
+        }
+      </p>
+
+      @if (listing()!.mine) {
+        <section class="owner-tools">
+          <h2>Manage this listing</h2>
+          <div class="owner-actions">
+            @if (listing()!.status === 'DRAFT' || listing()!.status === 'EXPIRED') {
+              <button type="button" class="primary" (click)="publish()">
+                {{ listing()!.status === 'DRAFT' ? 'Publish' : 'Renew for 30 days' }}
+              </button>
+            }
+            <a class="ghost" [routerLink]="['/listings', listing()!.reference, 'edit']">Edit</a>
+            @if (listing()!.status === 'ACTIVE') {
+              <button type="button" class="ghost" (click)="markSold()">Mark as sold</button>
+            }
+            <button type="button" class="danger" (click)="remove()">Withdraw</button>
+          </div>
+        </section>
+      }
+    </div>
+  </article>
+}

@@ -1,0 +1,129 @@
+<section class="hero">
+  <h1>Buy and sell anything, anywhere in Egypt</h1>
+
+  <form class="searchbar" (ngSubmit)="applyFilters()">
+    <input
+      type="search"
+      name="keyword"
+      placeholder="What are you looking for?"
+      aria-label="Search listings"
+      [(ngModel)]="keyword"
+    />
+    <button type="submit">Search</button>
+  </form>
+
+  <nav class="chips" aria-label="Browse categories">
+    @for (parent of categories(); track parent.slug) {
+      <button
+        type="button"
+        class="chip"
+        [class.active]="category === parent.slug"
+        (click)="openCategory(parent.slug)"
+      >
+        {{ parent.nameEn }}
+      </button>
+    }
+  </nav>
+</section>
+
+<div class="layout">
+  <aside class="filters">
+    <h2>Filters</h2>
+
+    <label>
+      Category
+      <select name="category" [(ngModel)]="category" (change)="applyFilters()">
+        <option value="">All categories</option>
+        @for (parent of categories(); track parent.slug) {
+          <optgroup [label]="parent.nameEn">
+            <option [value]="parent.slug">All {{ parent.nameEn }}</option>
+            @for (child of parent.children; track child.slug) {
+              <option [value]="child.slug">{{ child.nameEn }}</option>
+            }
+          </optgroup>
+        }
+      </select>
+    </label>
+
+    <label>
+      Governorate
+      <select name="governorate" [(ngModel)]="governorate" (change)="applyFilters()">
+        <option value="">Anywhere</option>
+        @for (gov of governorates; track gov) {
+          <option [value]="gov">{{ governorateLabel(gov) }}</option>
+        }
+      </select>
+    </label>
+
+    <label>
+      Condition
+      <select name="condition" [(ngModel)]="condition" (change)="applyFilters()">
+        <option value="">Any condition</option>
+        @for (item of conditions; track item) {
+          <option [value]="item">{{ conditionLabels[item] }}</option>
+        }
+      </select>
+    </label>
+
+    <fieldset class="price">
+      <legend>Price (EGP)</legend>
+      <input type="number" name="minPrice" min="0" placeholder="Min" [(ngModel)]="minPrice" />
+      <span aria-hidden="true">—</span>
+      <input type="number" name="maxPrice" min="0" placeholder="Max" [(ngModel)]="maxPrice" />
+    </fieldset>
+
+    <label class="inline">
+      <input type="checkbox" name="negotiableOnly" [(ngModel)]="negotiableOnly" (change)="applyFilters()" />
+      Negotiable only
+    </label>
+
+    <div class="filter-actions">
+      <button type="button" class="primary" (click)="applyFilters()">Apply</button>
+      <button type="button" class="ghost" (click)="clearFilters()">Clear</button>
+    </div>
+  </aside>
+
+  <main>
+    <app-alert [message]="error()" />
+
+    <div class="results-head">
+      <p class="count">
+        @if (loading()) {
+          Searching…
+        } @else if (results()) {
+          {{ results()!.totalItems }} listing{{ results()!.totalItems === 1 ? '' : 's' }}
+        }
+      </p>
+
+      <label class="sort">
+        Sort by
+        <select name="sort" [(ngModel)]="sort" (change)="applyFilters()">
+          @for (option of sorts; track option) {
+            <option [value]="option">{{ sortLabels[option] }}</option>
+          }
+        </select>
+      </label>
+    </div>
+
+    @if (results()) {
+      @if (results()!.items.length === 0) {
+        <div class="empty">
+          <p>Nothing matched that search.</p>
+          <p class="hint">Try fewer filters, or a broader keyword.</p>
+        </div>
+      } @else {
+        <div class="grid">
+          @for (listing of results()!.items; track listing.reference) {
+            <app-listing-card [listing]="listing" />
+          }
+        </div>
+
+        <app-pager
+          [page]="results()!.page"
+          [totalPages]="results()!.totalPages"
+          (pageChange)="goToPage($event)"
+        />
+      }
+    }
+  </main>
+</div>

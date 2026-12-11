@@ -1,0 +1,144 @@
+<section class="page">
+  <header>
+    <h1>{{ isEdit ? 'Edit listing' : 'Post a listing' }}</h1>
+    <a routerLink="/my-listings" class="back">My listings</a>
+  </header>
+
+  <app-alert [message]="error()" />
+  <app-alert [message]="notice()" kind="success" />
+
+  <form [formGroup]="form" (ngSubmit)="save()" class="form">
+    <label>
+      Category
+      <select formControlName="categorySlug">
+        <option value="">Choose a category…</option>
+        @for (parent of categories(); track parent.slug) {
+          <optgroup [label]="parent.nameEn">
+            @for (child of parent.children; track child.slug) {
+              <option [value]="child.slug">{{ child.nameEn }}</option>
+            }
+          </optgroup>
+        }
+      </select>
+      @if (hasError('categorySlug', 'required')) {
+        <small class="err">Pick the category that fits best.</small>
+      }
+    </label>
+
+    <label>
+      Title
+      <input type="text" formControlName="title" placeholder="e.g. Honda Civic 2019, one owner" />
+      @if (hasError('title', 'required')) {
+        <small class="err">A title is required.</small>
+      } @else if (hasError('title', 'minlength')) {
+        <small class="err">Use at least 6 characters.</small>
+      }
+    </label>
+
+    <label>
+      Description
+      <textarea
+        formControlName="description"
+        rows="7"
+        placeholder="Condition, age, what is included, why you are selling…"
+      ></textarea>
+      @if (hasError('description', 'required')) {
+        <small class="err">A description is required.</small>
+      } @else if (hasError('description', 'minlength')) {
+        <small class="err">Use at least 20 characters — buyers skip vague listings.</small>
+      }
+    </label>
+
+    <div class="row">
+      <label>
+        Price (EGP)
+        <input type="number" formControlName="price" min="0" step="1" />
+        @if (hasError('price', 'min')) {
+          <small class="err">A price cannot be negative.</small>
+        }
+      </label>
+
+      <label>
+        Condition
+        <select formControlName="condition">
+          @for (item of conditions; track item) {
+            <option [value]="item">{{ conditionLabels[item] }}</option>
+          }
+        </select>
+      </label>
+    </div>
+
+    <div class="row">
+      <label>
+        Governorate
+        <select formControlName="governorate">
+          @for (gov of governorates; track gov) {
+            <option [value]="gov">{{ governorateLabel(gov) }}</option>
+          }
+        </select>
+      </label>
+
+      <label>
+        Area <span class="optional">(optional)</span>
+        <input type="text" formControlName="area" placeholder="e.g. Smouha" />
+      </label>
+    </div>
+
+    <label class="inline">
+      <input type="checkbox" formControlName="negotiable" />
+      Price is negotiable
+    </label>
+
+    <button type="submit" class="primary" [disabled]="saving()">
+      {{ saving() ? 'Saving…' : isEdit ? 'Save changes' : 'Save draft' }}
+    </button>
+  </form>
+
+  @if (reference()) {
+    <section class="photos">
+      <h2>Photos</h2>
+      <p class="hint">
+        A listing needs at least one photo before it can go live. Up to 8, JPEG or PNG, 5 MB each.
+      </p>
+
+      @if (listing(); as current) {
+        @if (current.images.length > 0) {
+          <div class="thumbs">
+            @for (image of current.images; track image.id) {
+              <figure>
+                <img [src]="image.thumbnailUrl" [alt]="''" />
+                <button type="button" (click)="deleteImage(image.id)" aria-label="Remove photo">
+                  Remove
+                </button>
+              </figure>
+            }
+          </div>
+        }
+
+        <label class="upload">
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/gif,image/webp"
+            (change)="onFileSelected($event)"
+            [disabled]="uploading() || current.images.length >= 8"
+          />
+          <span>{{ uploading() ? 'Uploading…' : 'Add a photo' }}</span>
+        </label>
+
+        @if (current.status === 'DRAFT' || current.status === 'EXPIRED') {
+          <button
+            type="button"
+            class="publish"
+            [disabled]="current.images.length === 0"
+            (click)="publish()"
+          >
+            {{ current.status === 'DRAFT' ? 'Publish listing' : 'Renew listing' }}
+          </button>
+          @if (current.images.length === 0) {
+            <small class="hint">Add a photo to enable publishing.</small>
+          }
+        }
+      }
+    </section>
+  }
+</section>
