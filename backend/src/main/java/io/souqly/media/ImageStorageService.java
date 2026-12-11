@@ -7,6 +7,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
@@ -17,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
+import java.util.Iterator;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -35,6 +38,12 @@ public class ImageStorageService {
 
     /** Enough bytes to cover the longest signature checked. */
     private static final int MAGIC_BYTES = 16;
+
+    /**
+     * The largest image decoded, in pixels: about 100 MB in memory. Well above any phone photo
+     * that fits the upload limit, far below what a crafted file can declare.
+     */
+    static final long MAX_PIXELS = 25_000_000L;
 
     private final StorageProperties properties;
     private final Path root;
@@ -149,16 +158,47 @@ public class ImageStorageService {
                 "UNSUPPORTED_IMAGE", "Only JPEG, PNG, GIF and WebP images are accepted"));
     }
 
+    /**
+     * Decodes the upload, refusing it first if it would be too large to hold in memory.
+     *
+     * <p>The byte limit does not bound the decoded size: a PNG of a few kilobytes can declare
+     * 30000 × 30000 pixels, which is 3.6 GB once decoded. The dimensions are read from the header,
+     * which costs nothing, and the pixels are decoded only if they are within
+     * {@link #MAX_PIXELS}.
+     */
     private BufferedImage decode(byte[] bytes) {
-        try (InputStream in = new ByteArrayInputStream(bytes)) {
-            BufferedImage image = ImageIO.read(in);
-            if (image == null) {
-                throw new BadRequestException("CORRUPT_IMAGE", "That image could not be read");
+        try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+            Iterator<ImageReader> readers = in == null ? null : ImageIO.getImageReaders(in);
+            if (readers == null || !readers.hasNext()) {
+                throw corruptImage();
             }
-            return image;
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(in, true, true);
+                long width = reader.getWidth(0);
+                long height = reader.getHeight(0);
+                if (width <= 0 || height <= 0) {
+                    throw corruptImage();
+                }
+                if (width * height > MAX_PIXELS) {
+                    throw new BadRequestException("IMAGE_TOO_LARGE",
+                            "Images must be at most %d megapixels".formatted(MAX_PIXELS / 1_000_000));
+                }
+                BufferedImage image = reader.read(0);
+                if (image == null) {
+                    throw corruptImage();
+                }
+                return image;
+            } finally {
+                reader.dispose();
+            }
         } catch (IOException e) {
-            throw new BadRequestException("CORRUPT_IMAGE", "That image could not be read");
+            throw corruptImage();
         }
+    }
+
+    private static BadRequestException corruptImage() {
+        return new BadRequestException("CORRUPT_IMAGE", "That image could not be read");
     }
 
     /** Scales so the longest edge fits {@code maxEdge}, keeping the aspect ratio. */

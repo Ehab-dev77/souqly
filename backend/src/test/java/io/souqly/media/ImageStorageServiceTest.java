@@ -111,6 +111,36 @@ class ImageStorageServiceTest {
     }
 
     @Test
+    @DisplayName("a small file declaring huge dimensions is refused before it is decoded")
+    void rejectsDecompressionBomb(@TempDir Path root) throws Exception {
+        ImageStorageService service = service(root);
+        // 6000 × 5000 is 30 megapixels: 120 MB decoded, from a file of a few kilobytes.
+        byte[] bomb = ImageFixtures.blankOneBitPngBytes(6000, 5000);
+        assertThat(bomb.length).as("the file is well inside the byte limit").isLessThan(1024 * 1024);
+
+        assertThatThrownBy(() -> service.store(
+                new MockMultipartFile("file", "bomb.png", "image/png", bomb)))
+                .isInstanceOfSatisfying(BadRequestException.class,
+                        e -> assertThat(e.getCode()).isEqualTo("IMAGE_TOO_LARGE"));
+
+        try (var stored = Files.walk(root)) {
+            assertThat(stored.filter(Files::isRegularFile)).as("nothing written to disk").isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("bytes with an image signature but no readable image are rejected")
+    void rejectsTruncatedImage(@TempDir Path root) throws Exception {
+        byte[] jpeg = ImageFixtures.jpegBytes(80, 60);
+        byte[] truncated = java.util.Arrays.copyOf(jpeg, 20);
+
+        assertThatThrownBy(() -> service(root).store(
+                new MockMultipartFile("file", "cut.jpg", "image/jpeg", truncated)))
+                .isInstanceOfSatisfying(BadRequestException.class,
+                        e -> assertThat(e.getCode()).isEqualTo("CORRUPT_IMAGE"));
+    }
+
+    @Test
     @DisplayName("a PNG with transparency is accepted and flattened for its thumbnail")
     void acceptsTransparentPng(@TempDir Path root) throws Exception {
         ImageStorageService service = service(root);

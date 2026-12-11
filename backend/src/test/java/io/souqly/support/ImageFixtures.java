@@ -53,6 +53,20 @@ public final class ImageFixtures {
         }
     }
 
+    /**
+     * A small file that declares huge dimensions — a decompression bomb. One bit per pixel keeps
+     * the test's own memory low, and a blank image compresses to a few kilobytes.
+     */
+    public static byte[] blankOneBitPngBytes(int width, int height) {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_BYTE_BINARY);
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            ImageIO.write(image, "png", out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     public static byte[] pngBytes(int width, int height) {
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
