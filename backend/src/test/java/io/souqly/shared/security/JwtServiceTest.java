@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.Date;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class JwtServiceTest {
 
@@ -49,6 +50,15 @@ class JwtServiceTest {
                 .compact();
 
         assertThat(service.verify(legacy).email()).isEqualTo("ahmed@example.com");
+    }
+
+    @Test
+    @DisplayName("the old example placeholder is refused at start-up, not used as a key")
+    void placeholderSecretRefused() {
+        assertThatThrownBy(() -> new JwtService(new JwtProperties(
+                "local-development-secret-change-me-32bytes", Duration.ofHours(1))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("SOUQLY_JWT_SECRET");
     }
 
     private static javax.crypto.SecretKey key() {

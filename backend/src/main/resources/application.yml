@@ -51,7 +51,10 @@ spring:
 
 souqly:
   jwt:
-    secret: ${SOUQLY_JWT_SECRET:local-development-secret-change-me-32bytes}
+    # No default on purpose. A default secret is a published one: anyone who has read this file
+    # could sign a token for any account, including an administrator's. Without the variable the
+    # application refuses to start. Running locally, use the dev profile, which sets one.
+    secret: ${SOUQLY_JWT_SECRET:}
     access-token-ttl: PT2H
   storage:
     root: ${SOUQLY_STORAGE_ROOT:./data/images}

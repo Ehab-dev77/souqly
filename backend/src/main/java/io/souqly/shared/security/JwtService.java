@@ -26,6 +26,13 @@ public class JwtService {
     private final Duration ttl;
 
     public JwtService(JwtProperties properties) {
+        if (properties.secret().contains("change-me")) {
+            // The placeholder from an older .env.example. Starting with it would mean every token
+            // is signed with a key that is printed in the repository.
+            throw new IllegalArgumentException(
+                    "souqly.jwt.secret is still the example placeholder. Set SOUQLY_JWT_SECRET to a "
+                            + "random value, for example the output of: openssl rand -base64 48");
+        }
         byte[] secret = properties.secret().getBytes(StandardCharsets.UTF_8);
         if (secret.length < 32) {
             throw new IllegalArgumentException(

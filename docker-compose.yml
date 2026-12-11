@@ -47,7 +47,8 @@ services:
       DB_USER: souqly
       DB_PASSWORD: ${POSTGRES_PASSWORD:-souqly}
       REDIS_HOST: redis
-      SOUQLY_JWT_SECRET: ${SOUQLY_JWT_SECRET:-local-development-secret-change-me-32bytes}
+      # Required: compose stops with this message rather than starting with a known key.
+      SOUQLY_JWT_SECRET: ${SOUQLY_JWT_SECRET:?Set SOUQLY_JWT_SECRET in .env, see .env.example}
       SOUQLY_STORAGE_ROOT: /app/data/images
       SOUQLY_CORS_ORIGINS: ${SOUQLY_CORS_ORIGINS:-http://localhost:4200}
     ports:
