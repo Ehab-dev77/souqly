@@ -1,0 +1,65 @@
+package io.souqly.support;
+
+import org.springframework.mock.web.MockMultipartFile;
+
+import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+
+/** Builds real image bytes, so the upload path is exercised rather than stubbed. */
+public final class ImageFixtures {
+
+    private ImageFixtures() {
+    }
+
+    public static MockMultipartFile jpeg(String filename) {
+        return new MockMultipartFile("file", filename, "image/jpeg", jpegBytes(600, 400));
+    }
+
+    public static MockMultipartFile largeJpeg(String filename, int width, int height) {
+        return new MockMultipartFile("file", filename, "image/jpeg", jpegBytes(width, height));
+    }
+
+    /** A file that claims to be an image but is not one — the magic-byte check must reject it. */
+    public static MockMultipartFile disguisedScript(String filename) {
+        return new MockMultipartFile("file", filename, "image/jpeg",
+                "<?php echo 'not an image'; ?>".getBytes());
+    }
+
+    public static MockMultipartFile empty() {
+        return new MockMultipartFile("file", "empty.jpg", "image/jpeg", new byte[0]);
+    }
+
+    public static byte[] jpegBytes(int width, int height) {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            graphics.setColor(new Color(40, 90, 160));
+            graphics.fillRect(0, 0, width, height);
+            graphics.setColor(Color.WHITE);
+            graphics.fillOval(width / 4, height / 4, width / 2, height / 2);
+        } finally {
+            graphics.dispose();
+        }
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            ImageIO.write(image, "jpg", out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    public static byte[] pngBytes(int width, int height) {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            ImageIO.write(image, "png", out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+}

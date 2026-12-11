@@ -1,0 +1,45 @@
+# Tests run against a real PostgreSQL, not H2.
+#
+# The search is built on tsvector, websearch_to_tsquery and ts_rank, and the schema uses a
+# GENERATED column and partial indexes. None of that exists in H2, so testing against it would
+# mean either not testing the search at all or testing a different implementation than the one
+# that ships. CI starts PostgreSQL as a service container; locally, `docker compose up db`.
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:postgresql://127.0.0.1:5432/souqly_test}
+    username: ${TEST_DB_USER:souqly}
+    password: ${TEST_DB_PASSWORD:souqly}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    # Each run starts from an empty schema, so a test can never pass because of a row another
+    # test left behind.
+    clean-disabled: false
+    clean-on-validation-error: true
+  data:
+    redis:
+      host: ${TEST_REDIS_HOST:127.0.0.1}
+      port: ${TEST_REDIS_PORT:6379}
+      timeout: 1s
+
+souqly:
+  jwt:
+    secret: integration-test-secret-long-enough-for-hs256
+    access-token-ttl: PT1H
+  storage:
+    root: ${java.io.tmpdir}/souqly-test-images
+    max-file-size: 5MB
+    thumbnail-max-edge: 200
+  jobs:
+    # The scheduled jobs are driven directly from the tests, so they must not also fire on a
+    # timer and consume the buffer the test is about to assert on.
+    expiry-interval: PT24H
+    view-flush-interval: PT24H
+
+logging:
+  level:
+    org.hibernate.SQL: WARN
+    org.flywaydb: WARN
