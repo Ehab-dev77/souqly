@@ -1,0 +1,80 @@
+package io.souqly.shared.security;
+
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import org.springframework.stereotype.Service;
+
+import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Date;
+import java.util.Map;
+
+/** Issues and verifies the HS256 access tokens. */
+@Service
+public class JwtService {
+
+    private static final String CLAIM_ROLE = "role";
+    private static final String CLAIM_NAME = "name";
+
+    private final SecretKey key;
+    private final Duration ttl;
+
+    public JwtService(JwtProperties properties) {
+        byte[] secret = properties.secret().getBytes(StandardCharsets.UTF_8);
+        if (secret.length < 32) {
+            throw new IllegalArgumentException(
+                    "souqly.jwt.secret must be at least 32 bytes for HS256, got " + secret.length);
+        }
+        this.key = Keys.hmacShaKeyFor(secret);
+        this.ttl = properties.accessTokenTtl();
+    }
+
+    public String issue(Long userId, String email, String displayName, String role) {
+        Instant now = Instant.now();
+        return Jwts.builder()
+                .subject(String.valueOf(userId))
+                .claims(Map.of(CLAIM_ROLE, role, CLAIM_NAME, displayName))
+                .audience().add(email).and()
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plus(ttl)))
+                .signWith(key)
+                .compact();
+    }
+
+    /**
+     * @throws InvalidTokenException when the token is malformed, expired or signed elsewhere
+     */
+    public AuthenticatedUser verify(String token) {
+        try {
+            Claims claims = Jwts.parser()
+                    .verifyWith(key)
+                    .build()
+                    .parseSignedClaims(token)
+                    .getPayload();
+
+            String email = claims.getAudience() == null || claims.getAudience().isEmpty()
+                    ? null
+                    : claims.getAudience().iterator().next();
+
+            return new AuthenticatedUser(
+                    Long.valueOf(claims.getSubject()),
+                    email,
+                    String.valueOf(claims.get(CLAIM_NAME)),
+                    String.valueOf(claims.get(CLAIM_ROLE)));
+
+        } catch (ExpiredJwtException e) {
+            throw new InvalidTokenException("Your session has expired, please sign in again", e);
+        } catch (JwtException | IllegalArgumentException | NullPointerException e) {
+            throw new InvalidTokenException("Access token is not valid", e);
+        }
+    }
+
+    public long ttlSeconds() {
+        return ttl.toSeconds();
+    }
+}
