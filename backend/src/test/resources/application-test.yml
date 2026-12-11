@@ -18,7 +18,6 @@ spring:
     # Each run starts from an empty schema, so a test can never pass because of a row another
     # test left behind.
     clean-disabled: false
-    clean-on-validation-error: true
   data:
     redis:
       host: ${TEST_REDIS_HOST:127.0.0.1}
