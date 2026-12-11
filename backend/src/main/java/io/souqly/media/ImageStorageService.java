@@ -1,0 +1,215 @@
+package io.souqly.media;
+
+import io.souqly.shared.error.BadRequestException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+import javax.imageio.ImageIO;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.LocalDate;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Stores uploaded images on disk and generates a thumbnail for each.
+ *
+ * <p>Two rules shape this class. First, nothing the client sends is used to build a path: the
+ * storage key is generated here, so a filename like {@code ../../../etc/passwd} is simply
+ * discarded along with the rest of the original name. Second, the file's real bytes decide
+ * whether it is an image, not its declared type.
+ */
+@Service
+public class ImageStorageService {
+
+    private static final Logger log = LoggerFactory.getLogger(ImageStorageService.class);
+
+    /** Enough bytes to cover the longest signature checked. */
+    private static final int MAGIC_BYTES = 16;
+
+    private final StorageProperties properties;
+    private final Path root;
+
+    public ImageStorageService(StorageProperties properties) throws IOException {
+        this.properties = properties;
+        this.root = properties.root().toAbsolutePath().normalize();
+        Files.createDirectories(this.root);
+        log.info("Image storage root: {}", this.root);
+    }
+
+    /**
+     * Validates, stores and thumbnails one upload.
+     *
+     * @throws BadRequestException when the file is empty, too large, or not an image
+     */
+    public StoredImage store(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BadRequestException("EMPTY_FILE", "No image was uploaded");
+        }
+        long maxBytes = properties.maxFileSize().toBytes();
+        if (file.getSize() > maxBytes) {
+            throw new BadRequestException("FILE_TOO_LARGE",
+                    "Images must be %d MB or smaller".formatted(maxBytes / (1024 * 1024)));
+        }
+
+        byte[] bytes = readAll(file);
+        ImageFormat format = detectFormat(bytes);
+
+        BufferedImage image = decode(bytes);
+
+        // The key is built entirely from values generated here. Dated folders keep any single
+        // directory small enough to list, which matters once there are a hundred thousand files.
+        LocalDate today = LocalDate.now();
+        String name = UUID.randomUUID().toString().replace("-", "");
+        String folder = "%d/%02d/%02d".formatted(today.getYear(), today.getMonthValue(),
+                today.getDayOfMonth());
+        String storageKey = "%s/%s.%s".formatted(folder, name, format.extension());
+        String thumbKey = "%s/%s_thumb.%s".formatted(folder, name, format.extension());
+
+        try {
+            Path target = resolveInsideRoot(storageKey);
+            Files.createDirectories(target.getParent());
+            try (InputStream in = new ByteArrayInputStream(bytes)) {
+                Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+
+            BufferedImage thumbnail = scaleToFit(image, properties.thumbnailMaxEdge());
+            Path thumbTarget = resolveInsideRoot(thumbKey);
+            ImageIO.write(thumbnail, format.extension().equals("png") ? "png" : "jpg",
+                    thumbTarget.toFile());
+
+            return new StoredImage(storageKey, thumbKey, format.contentType(), file.getSize(),
+                    image.getWidth(), image.getHeight());
+
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not store the uploaded image", e);
+        }
+    }
+
+    /** Reads a stored file for serving. */
+    public Optional<Path> locate(String key) {
+        try {
+            Path path = resolveInsideRoot(key);
+            return Files.isRegularFile(path) ? Optional.of(path) : Optional.empty();
+        } catch (BadRequestException e) {
+            // A key that escapes the root is treated as "not found", not as an error worth
+            // reporting back: there is no legitimate request that produces one.
+            log.warn("Rejected suspicious image key: {}", key);
+            return Optional.empty();
+        }
+    }
+
+    public void delete(String... keys) {
+        for (String key : keys) {
+            try {
+                Files.deleteIfExists(resolveInsideRoot(key));
+            } catch (IOException | BadRequestException e) {
+                // A missing file is not worth failing a request the user already succeeded at.
+                log.warn("Could not delete image {}: {}", key, e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Resolves a key under the storage root and proves it stayed there.
+     *
+     * <p>{@code normalize} collapses any {@code ..} segments, and the {@code startsWith} check
+     * afterwards is what actually enforces the boundary — resolving alone would happily produce
+     * a path outside the root.
+     */
+    private Path resolveInsideRoot(String key) {
+        if (key == null || key.isBlank()) {
+            throw new BadRequestException("INVALID_IMAGE_KEY", "No image key given");
+        }
+        Path resolved = root.resolve(key).normalize();
+        if (!resolved.startsWith(root)) {
+            throw new BadRequestException("INVALID_IMAGE_KEY", "That image key is not valid");
+        }
+        return resolved;
+    }
+
+    private ImageFormat detectFormat(byte[] bytes) {
+        byte[] head = new byte[Math.min(MAGIC_BYTES, bytes.length)];
+        System.arraycopy(bytes, 0, head, 0, head.length);
+
+        if (ImageFormat.isWebp(head)) {
+            // Accepted as a format, but re-encoded as JPEG because ImageIO cannot write WebP.
+            return ImageFormat.JPEG;
+        }
+        return ImageFormat.detect(head).orElseThrow(() -> new BadRequestException(
+                "UNSUPPORTED_IMAGE", "Only JPEG, PNG, GIF and WebP images are accepted"));
+    }
+
+    private BufferedImage decode(byte[] bytes) {
+        try (InputStream in = new ByteArrayInputStream(bytes)) {
+            BufferedImage image = ImageIO.read(in);
+            if (image == null) {
+                throw new BadRequestException("CORRUPT_IMAGE", "That image could not be read");
+            }
+            return image;
+        } catch (IOException e) {
+            throw new BadRequestException("CORRUPT_IMAGE", "That image could not be read");
+        }
+    }
+
+    /** Scales so the longest edge fits {@code maxEdge}, keeping the aspect ratio. */
+    private BufferedImage scaleToFit(BufferedImage source, int maxEdge) {
+        int width = source.getWidth();
+        int height = source.getHeight();
+
+        if (width <= maxEdge && height <= maxEdge) {
+            return toRgb(source);
+        }
+
+        double scale = (double) maxEdge / Math.max(width, height);
+        int targetWidth = Math.max(1, (int) Math.round(width * scale));
+        int targetHeight = Math.max(1, (int) Math.round(height * scale));
+
+        BufferedImage thumbnail =
+                new BufferedImage(targetWidth, targetHeight, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = thumbnail.createGraphics();
+        try {
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                    RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            graphics.setRenderingHint(RenderingHints.KEY_RENDERING,
+                    RenderingHints.VALUE_RENDER_QUALITY);
+            graphics.drawImage(source, 0, 0, targetWidth, targetHeight, null);
+        } finally {
+            graphics.dispose();
+        }
+        return thumbnail;
+    }
+
+    /** JPEG cannot carry an alpha channel, so a transparent PNG is flattened before writing. */
+    private BufferedImage toRgb(BufferedImage source) {
+        if (source.getType() == BufferedImage.TYPE_INT_RGB) {
+            return source;
+        }
+        BufferedImage rgb = new BufferedImage(source.getWidth(), source.getHeight(),
+                BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = rgb.createGraphics();
+        try {
+            graphics.drawImage(source, 0, 0, null);
+        } finally {
+            graphics.dispose();
+        }
+        return rgb;
+    }
+
+    private byte[] readAll(MultipartFile file) {
+        try {
+            return file.getBytes();
+        } catch (IOException e) {
+            throw new BadRequestException("UNREADABLE_UPLOAD", "The upload could not be read");
+        }
+    }
+}
