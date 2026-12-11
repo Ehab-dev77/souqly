@@ -3,11 +3,14 @@ package io.souqly.listing;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -33,6 +36,9 @@ public class ViewCounter {
 
     /** If the flush job stops, the buffer still expires instead of growing without bound. */
     private static final Duration BUFFER_TTL = Duration.ofHours(6);
+
+    /** A hint to Redis for how many keys to examine per SCAN step. */
+    private static final long SCAN_BATCH = 500;
 
     private final StringRedisTemplate redis;
 
@@ -70,11 +76,7 @@ public class ViewCounter {
     public Map<Long, Long> drain() {
         Map<Long, Long> drained = new HashMap<>();
         try {
-            Set<String> keys = redis.keys(KEY_PREFIX + "*");
-            if (keys == null || keys.isEmpty()) {
-                return drained;
-            }
-            for (String key : keys) {
+            for (String key : bufferKeys()) {
                 String value = redis.opsForValue().getAndDelete(key);
                 if (value == null) {
                     continue;
@@ -92,5 +94,26 @@ public class ViewCounter {
             log.warn("Could not drain view buffers: {}", e.getMessage());
         }
         return drained;
+    }
+
+    /**
+     * Every buffer key, found with {@code SCAN} rather than {@code KEYS}.
+     *
+     * <p>{@code KEYS} walks the whole keyspace in one go, and Redis serves nothing else until it
+     * finishes — every view being recorded waits behind the job meant to make views cheap.
+     * {@code SCAN} returns the same keys a batch at a time. It may report a key twice, so the
+     * keys are collected into a set; a key created mid-scan may be missed, and is simply picked up
+     * by the next flush.
+     */
+    private Set<String> bufferKeys() {
+        Set<String> keys = new HashSet<>();
+        ScanOptions options = ScanOptions.scanOptions()
+                .match(KEY_PREFIX + "*")
+                .count(SCAN_BATCH)
+                .build();
+        try (Cursor<String> cursor = redis.scan(options)) {
+            cursor.forEachRemaining(keys::add);
+        }
+        return keys;
     }
 }
