@@ -20,6 +20,8 @@ with the ones I would do differently at scale.
   Expiry is a scheduled job, not something a user has to remember.
 - **Save listings**, with a counter that cannot drift because the primary key makes the
   operation idempotent.
+- **Accounts** with JWT access tokens. Failed sign-ins are limited per account and per address,
+  and a disabled account's tokens stop working at once.
 - **View counts** buffered in Redis and flushed in batches, so a popular advert is not a hot row.
 
 ---
@@ -89,9 +91,16 @@ this would be cut into services if it ever needed to be.
 ```bash
 git clone https://github.com/USERNAME/souqly.git
 cd souqly
-cp .env.example .env        # then change SOUQLY_JWT_SECRET
+cp .env.example .env
+# Put a random key in SOUQLY_JWT_SECRET, for example the output of: openssl rand -base64 48
 docker compose up --build
 ```
+
+Compose refuses to start until `SOUQLY_JWT_SECRET` is set: there is no default key.
+
+With `SOUQLY_DEMO_DATA=true`, as in `.env.example`, an empty install starts with twelve sample
+adverts from three sellers, in Arabic and English, with photos. Sign in as one of them with
+`mona@demo.souqly.local` / `DemoPass123`. Leave it `false` anywhere real.
 
 | What | Where |
 |---|---|
@@ -106,14 +115,18 @@ Needs Java 25, Node 22, and PostgreSQL and Redis on their default ports.
 ```bash
 createdb souqly && createdb souqly_test
 
-cd backend  && mvn spring-boot:run     # API on :8080, Flyway builds the schema
+cd backend  && mvn spring-boot:run -Dspring-boot.run.profiles=dev
+                                        # API on :8080, Flyway builds the schema
 cd frontend && npm install && npm start # app on :4200, proxying /api to :8080
 ```
+
+The `dev` profile sets a signing key for your machine and loads the sample data. Never use it
+on a server: its key is in the repository.
 
 ### Tests
 
 ```bash
-cd backend && mvn verify                       # 70 tests
+cd backend && mvn verify                       # 106 tests
 open target/site/jacoco/index.html             # coverage
 ```
 
@@ -199,9 +212,38 @@ Both of those come from the client. The storage key is generated server-side, so
 *prove* it stayed under the storage root rather than trusting `resolve`.
 
 **Favouriting is idempotent by primary key.**
-`(user_id, listing_id)` is the key, so a double tap or two tabs cannot create two rows and the
-counter cannot drift. The resulting constraint violation is caught and treated as success — the
-user's intent already holds.
+`(user_id, listing_id)` is the key, and the save is `INSERT ... ON CONFLICT DO NOTHING`, so a
+double tap or two tabs cannot create two rows. The counter moves only when the insert actually
+added a row, and it moves with `UPDATE ... SET favorite_count = favorite_count + 1` rather than
+by loading the advert and saving it back. That matters because adverts carry an optimistic-lock
+version: with read-modify-write, two people saving the same advert at once had one of them
+rejected as a concurrent edit. A test fires the saves in parallel.
+
+**A results page costs three queries, whatever its size.**
+Each result card needs its category and its first photo, both lazy. Loaded row by row that is
+1 + 2 × 50 queries for a full page. Fetching the photos in the paged query is not the fix:
+Hibernate cannot paginate a collection fetch in SQL, so it reads every match and pages in memory.
+Batch fetching loads each association for the whole page in one `IN (...)` query, and a test
+counts the statements so the N+1 cannot come back unnoticed.
+
+**Failed sign-ins are limited per account and per address.**
+Guessing one person's password hammers one account; trying a leaked password list spreads thin
+across many accounts from a few addresses. Each limit alone misses one of them, so there are
+two, counted in Redis so every instance shares them. Over the limit the answer is 429 before
+any password is checked, so a flood of guesses does not spend the CPU on bcrypt. An unknown email
+is checked against a dummy hash, so the response time does not reveal which addresses have
+accounts.
+
+**A token is checked against its account on every request.**
+A signature proves who the caller was when the token was issued, not that the account is still
+allowed in. Without the check, disabling an account would take up to two hours to bite. The
+cost is one primary-key read of one column per authenticated request, and it is deliberately
+not cached: a cache would reopen the same window for as long as an entry lives.
+
+**There is no default signing key.**
+A default key in `application.yml` is a published key: anyone who has read the repository could
+sign a token for any account. Without `SOUQLY_JWT_SECRET` the application refuses to start, and
+it also refuses the placeholder an older `.env.example` shipped.
 
 **Governorate is an enum, not free text.**
 A text field fills up with "Alex", "alexandria" and "اسكندرية", and then no filter matches
@@ -232,6 +274,9 @@ ships. CI starts PostgreSQL and Redis as service containers.
 - **No frontend tests.** The backend is covered; the Angular app is checked by compiling and by
   hand. Component tests are the obvious next thing.
 - **The daily posting limit is per account**, so it slows a spammer rather than stopping one.
+- **The sign-in limit can be used to lock someone out.** Ten wrong passwords for an address lock
+  that account for fifteen minutes, whoever typed them. That is the usual price of a per-account
+  limit; a CAPTCHA after a few failures would remove it.
 
 ---
 
@@ -247,6 +292,7 @@ souqly/
 │       │   └── search/  Hibernate functions, specifications, query model
 │       ├── media/       upload validation, storage, thumbnails
 │       ├── favorite/    saved adverts
+│       ├── demo/        sample sellers and adverts, off unless enabled
 │       └── shared/      error shape, security, paging
 ├── frontend/
 │   └── src/app/
