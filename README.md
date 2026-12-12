@@ -133,7 +133,7 @@ on a server: its key is in the repository.
 ### Tests
 
 ```bash
-cd backend && mvn verify                       # 106 tests
+cd backend && mvn verify                       # 105 tests
 open target/site/jacoco/index.html             # coverage
 ```
 
