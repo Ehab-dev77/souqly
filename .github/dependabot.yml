@@ -23,6 +23,10 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: [version-update:semver-major]
+      # Below 1.0 a minor version is a breaking one, and Angular pins zone.js to one of them
+      # (~0.15 for Angular 20). It moves with the next Angular major.
+      - dependency-name: "zone.js"
+        update-types: [version-update:semver-minor]
     groups:
       # One group for everything: Angular's packages pin each other as peers, so updating some
       # of them without the rest fails to install.
