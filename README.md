@@ -1,5 +1,12 @@
 # Souqly
 
+[![CI](https://github.com/Ehab-dev77/souqly/actions/workflows/ci.yml/badge.svg)](https://github.com/Ehab-dev77/souqly/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Java 25](https://img.shields.io/badge/Java-25-orange)
+![Spring Boot 3.5](https://img.shields.io/badge/Spring%20Boot-3.5-6DB33F)
+![Angular 20](https://img.shields.io/badge/Angular-20-DD0031)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-336791)
+
 A classifieds platform — post an advert, search the catalogue, save what you like. Spring Boot
 API, Angular front end, PostgreSQL full-text search, one `docker compose up`.
 
@@ -89,7 +96,7 @@ this would be cut into services if it ever needed to be.
 ## Running it
 
 ```bash
-git clone https://github.com/USERNAME/souqly.git
+git clone https://github.com/Ehab-dev77/souqly.git
 cd souqly
 cp .env.example .env
 # Put a random key in SOUQLY_JWT_SECRET, for example the output of: openssl rand -base64 48
@@ -302,3 +309,9 @@ souqly/
 ├── docker-compose.yml
 └── .github/workflows/ci.yml
 ```
+
+---
+
+## License
+
+[MIT](LICENSE)

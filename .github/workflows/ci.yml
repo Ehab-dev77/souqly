@@ -6,6 +6,15 @@ on:
   pull_request:
     branches: [ main ]
 
+# The jobs only read the repository; nothing here needs to write to it.
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the older run's result irrelevant.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend:
     name: Backend — build and test
